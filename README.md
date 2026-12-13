@@ -26,7 +26,7 @@
 ## 安装与部署
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/zhang37966/antigravity-usage-monitor.git
 cd antigravity-usage-monitor
 npm install
 npm test
