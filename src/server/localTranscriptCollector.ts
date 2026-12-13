@@ -149,7 +149,10 @@ export class LocalTranscriptCollector {
     this.brainDir = brainDir;
   }
 
-  async collect(now: Date = new Date()): Promise<LocalUsageSnapshot> {
+  async collect(
+    now: Date = new Date(),
+    options?: { fiveHourWindowStartMs?: number | null },
+  ): Promise<LocalUsageSnapshot> {
     let entries: string[] = [];
     try {
       const dirents = await fs.readdir(this.brainDir, { withFileTypes: true });
@@ -207,7 +210,15 @@ export class LocalTranscriptCollector {
     }
 
     const nowMs = now.getTime();
-    const fiveHoursAgoMs = nowMs - 5 * 60 * 60 * 1000;
+    const defaultRollingStartMs = nowMs - 5 * 60 * 60 * 1000;
+    const customStart = options?.fiveHourWindowStartMs;
+    const useOfficialCycle =
+      typeof customStart === 'number' &&
+      Number.isFinite(customStart) &&
+      customStart >= defaultRollingStartMs - 10 * 60 * 1000 &&
+      customStart <= nowMs + 60_000;
+    const fiveHoursAgoMs = useOfficialCycle ? customStart : defaultRollingStartMs;
+    const fiveHourWindowMode = useOfficialCycle ? 'official_cycle' : 'rolling';
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const sevenDaysStart = new Date(
       now.getFullYear(),
@@ -328,6 +339,8 @@ export class LocalTranscriptCollector {
     return {
       brainDir: this.brainDir,
       scannedConversations: transcripts.length,
+      fiveHourWindowMode,
+      fiveHourWindowStartAt: new Date(fiveHoursAgoMs).toISOString(),
       rolling5h: finalizeWindow(rolling5h),
       today: finalizeWindow(today),
       last7Days: finalLast7Days,

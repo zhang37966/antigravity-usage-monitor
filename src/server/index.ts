@@ -42,23 +42,49 @@ function formatTokensCompact(n: number): string {
   return String(n);
 }
 
-let cachedSnapshot: UsageSnapshot | null = null;
 let bgTimer: ReturnType<typeof setInterval> | null = null;
 let bgIntervalSec = 0;
 
+function extractOfficialFiveHourStartMs(
+  models: { model: string; resetAtMs?: number | null }[],
+  nowMs: number,
+): number | null {
+  const fiveHoursMs = 5 * 60 * 60 * 1000;
+  // Prefer Gemini pool reset time (primary active pool), fallback to earliest 5h pool
+  const candidates = models
+    .filter(
+      (m): m is { model: string; resetAtMs: number } =>
+        typeof m.resetAtMs === 'number' &&
+        m.resetAtMs > nowMs &&
+        m.resetAtMs - nowMs <= fiveHoursMs + 5 * 60 * 1000,
+    )
+    .sort((a, b) => {
+      if (a.model === 'Gemini' && b.model !== 'Gemini') return -1;
+      if (b.model === 'Gemini' && a.model !== 'Gemini') return 1;
+      return a.resetAtMs - b.resetAtMs;
+    });
+
+  if (candidates.length === 0) return null;
+  return candidates[0].resetAtMs - fiveHoursMs;
+}
+
 async function refreshSnapshot(forceExternalRefresh = false): Promise<UsageSnapshot> {
   const settings = await settingsStore.load();
-  const [localUsage, externalQuota] = await Promise.all([
-    localCollector.collect(new Date()),
-    externalCollector.collect(settings, forceExternalRefresh),
-  ]);
+  const now = new Date();
+  const externalQuota = await externalCollector.collect(settings, forceExternalRefresh);
+  const officialStartMs = externalQuota.available
+    ? extractOfficialFiveHourStartMs(externalQuota.models, now.getTime())
+    : null;
+  const localUsage = await localCollector.collect(now, {
+    fiveHourWindowStartMs: officialStartMs,
+  });
+
   const snapshot: UsageSnapshot = {
-    updatedAt: new Date().toISOString(),
+    updatedAt: now.toISOString(),
     localUsage,
     externalQuota,
     settings,
   };
-  cachedSnapshot = snapshot;
   scheduleBackgroundRefresh(settings.autoRefresh, settings.refreshIntervalSec);
   return snapshot;
 }
@@ -88,9 +114,7 @@ function scheduleBackgroundRefresh(enabled: boolean, intervalSec: number): void 
 }
 
 async function buildSnapshot(forceExternalRefresh = false): Promise<UsageSnapshot> {
-  if (!forceExternalRefresh && cachedSnapshot) {
-    return cachedSnapshot;
-  }
+  // Always compute local usage live (<15ms via mtime cache); external quota uses its own 30s cache
   return refreshSnapshot(forceExternalRefresh);
 }
 

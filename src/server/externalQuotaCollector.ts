@@ -36,10 +36,10 @@ function formatDurationMs(ms: number): string {
 function detectPoolName(rawModelName: string): string {
   const lower = rawModelName.toLowerCase();
   if (/(gemini|nano\s*banana|imagen|veo|gemma)/i.test(lower)) {
-    return 'Gemini Models';
+    return 'Gemini';
   }
   if (/(claude|opus|sonnet|haiku|gpt|openai|\bo1\b|\bo3\b|\bo4\b)/i.test(lower)) {
-    return 'Claude & GPT Models';
+    return 'Claude & GPT';
   }
   return rawModelName;
 }
@@ -47,12 +47,12 @@ function detectPoolName(rawModelName: string): string {
 function inferWindowLabel(resetMs: number | null, remaining: number | null): string {
   if (resetMs !== null && resetMs > 0) {
     // <= 6 hours => rolling 5h limit; > 6 hours => weekly limit
-    return resetMs <= 6 * 60 * 60 * 1000 ? '5h 限额' : '周限额';
+    return resetMs <= 6 * 60 * 60 * 1000 ? '5h' : '周限额';
   }
   if (remaining !== null && remaining >= 100) {
-    return '5h / 周限额（满额）';
+    return '5h（满额）';
   }
-  return '当前窗口限额';
+  return '当前窗口';
 }
 
 interface RawParsedQuota {
@@ -63,7 +63,7 @@ interface RawParsedQuota {
   resetText: string | null;
 }
 
-function aggregateByPool(rawItems: RawParsedQuota[]): ExternalQuotaModel[] {
+function aggregateByPool(rawItems: RawParsedQuota[], nowMs: number = Date.now()): ExternalQuotaModel[] {
   const groups = new Map<string, RawParsedQuota[]>();
   for (const item of rawItems) {
     const arr = groups.get(item.pool) ?? [];
@@ -72,8 +72,8 @@ function aggregateByPool(rawItems: RawParsedQuota[]): ExternalQuotaModel[] {
   }
 
   const orderWeight = (name: string): number => {
-    if (name === 'Gemini Models') return 0;
-    if (name === 'Claude & GPT Models') return 1;
+    if (name === 'Gemini') return 0;
+    if (name === 'Claude & GPT') return 1;
     return 2;
   };
 
@@ -93,6 +93,7 @@ function aggregateByPool(rawItems: RawParsedQuota[]): ExternalQuotaModel[] {
 
       const fallbackResetText = list.find((x) => x.resetText)?.resetText ?? null;
       const resetText = minResetMs !== null ? formatDurationMs(minResetMs) : fallbackResetText;
+      const resetAtMs = minResetMs !== null ? nowMs + minResetMs : null;
       const windowLabel = inferWindowLabel(minResetMs, remaining);
 
       return {
@@ -101,6 +102,7 @@ function aggregateByPool(rawItems: RawParsedQuota[]): ExternalQuotaModel[] {
         remainingPercent: remaining,
         usedPercent: used,
         resetText,
+        resetAtMs,
         status: classifyStatus(remaining),
       };
     });
@@ -280,7 +282,7 @@ export class ExternalQuotaCollector {
     timeoutMs?: number;
   }) {
     this.runner = options?.runner ?? defaultRunner;
-    this.cacheTtlMs = options?.cacheTtlMs ?? 60_000;
+    this.cacheTtlMs = options?.cacheTtlMs ?? 30_000;
     this.timeoutMs = options?.timeoutMs ?? 8_000;
   }
 

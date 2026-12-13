@@ -79,6 +79,7 @@ test('LocalTranscriptCollector aggregates rolling 5h, today, and 7-day windows',
     const snap = await collector.collect(now);
 
     assert.equal(snap.scannedConversations, 1);
+    assert.equal(snap.fiveHourWindowMode, 'rolling');
     assert.equal(snap.rolling5h.calls, 1);
     assert.equal(snap.rolling5h.billableTokens, 2400);
     assert.equal(snap.rolling5h.totalTokens, 10400);
@@ -87,6 +88,14 @@ test('LocalTranscriptCollector aggregates rolling 5h, today, and 7-day windows',
     assert.equal(snap.byModel.length, 2);
     assert.equal(snap.recentConversations[0].title, '测试对话A');
     assert.equal(snap.recentConversations[0].latestContextTokens, 10400);
+
+    // Simulate official 5h cycle reset 10 minutes ago (09:50): earlier 09:30 call should be excluded
+    const alignedSnap = await collector.collect(now, {
+      fiveHourWindowStartMs: Date.parse('2026-12-13T09:50:00Z'),
+    });
+    assert.equal(alignedSnap.fiveHourWindowMode, 'official_cycle');
+    assert.equal(alignedSnap.rolling5h.calls, 0);
+    assert.equal(alignedSnap.rolling5h.billableTokens, 0);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
@@ -104,11 +113,12 @@ test('parseExternalQuotaOutput pools models and parses reset durations', () => {
     }),
   );
   assert.equal(jsonModels.length, 2);
-  assert.equal(jsonModels[0].model, 'Gemini Models');
+  assert.equal(jsonModels[0].model, 'Gemini');
   assert.equal(jsonModels[0].remainingPercent, 87);
-  assert.equal(jsonModels[0].windowLabel, '5h 限额');
+  assert.equal(jsonModels[0].windowLabel, '5h');
   assert.equal(jsonModels[0].resetText, '2h 15m');
-  assert.equal(jsonModels[1].model, 'Claude & GPT Models');
+  assert.equal(typeof jsonModels[0].resetAtMs, 'number');
+  assert.equal(jsonModels[1].model, 'Claude & GPT');
   assert.equal(jsonModels[1].remainingPercent, 100);
   assert.equal(jsonModels[1].status, 'ok');
 
@@ -116,7 +126,7 @@ test('parseExternalQuotaOutput pools models and parses reset durations', () => {
     'Gemini 4 Pro   | 65% remaining | resets in 2h 15m\nClaude Sonnet  | 20% remaining | resets in 4h',
   );
   assert.equal(textModels.length, 2);
-  assert.equal(textModels[0].model, 'Gemini Models');
+  assert.equal(textModels[0].model, 'Gemini');
   assert.equal(textModels[0].remainingPercent, 65);
   assert.equal(textModels[0].resetText, '2h 15m');
 });
@@ -137,7 +147,7 @@ test('SettingsStore persists and sanitizes bounds', async () => {
   try {
     const store = new SettingsStore(tmpDir);
     const initial = await store.load();
-    assert.equal(initial.refreshIntervalSec, 180);
+    assert.equal(initial.refreshIntervalSec, 60);
 
     const updated = await store.update({
       refreshIntervalSec: 2, // should clamp to 10

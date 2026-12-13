@@ -11,7 +11,7 @@ export interface MonitorSettings {
 
 export const DEFAULT_SETTINGS: MonitorSettings = {
   autoRefresh: true,
-  refreshIntervalSec: 180,
+  refreshIntervalSec: 60,
   rolling5hTokenLimit: 2_000_000,
   dailyTokenLimit: 8_000_000,
   includeCacheInLimit: false,
@@ -70,6 +70,8 @@ export interface ConversationUsageSummary {
 export interface LocalUsageSnapshot {
   brainDir: string;
   scannedConversations: number;
+  fiveHourWindowMode: 'official_cycle' | 'rolling';
+  fiveHourWindowStartAt: string;
   rolling5h: WindowUsage;
   today: WindowUsage;
   last7Days: WindowUsage;
@@ -84,6 +86,7 @@ export interface ExternalQuotaModel {
   remainingPercent: number | null;
   usedPercent: number | null;
   resetText: string | null;
+  resetAtMs?: number | null;
   status: 'ok' | 'warning' | 'critical' | 'unknown';
 }
 

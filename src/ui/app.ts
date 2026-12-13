@@ -19,6 +19,7 @@ let hintExpanded = false;
 let errorMessage: string | null = null;
 let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
 let activeIntervalSec = 0;
+let lastSilentRefreshAt = 0;
 
 function esc(str: string): string {
   return str
@@ -70,7 +71,7 @@ function syncAutoRefreshTimer(): void {
     }
     return;
   }
-  const intervalSec = Math.max(10, settings.refreshIntervalSec || 180);
+  const intervalSec = Math.max(10, settings.refreshIntervalSec || 60);
   if (autoRefreshTimer && activeIntervalSec === intervalSec) {
     return;
   }
@@ -80,9 +81,18 @@ function syncAutoRefreshTimer(): void {
   activeIntervalSec = intervalSec;
   autoRefreshTimer = setInterval(() => {
     if (!settingsOpen && !isRefreshing) {
-      void fetchSnapshot(true, true);
+      void fetchSnapshot(false, true);
     }
   }, intervalSec * 1000);
+}
+
+function triggerFocusRefresh(): void {
+  const now = Date.now();
+  if (settingsOpen || isRefreshing || now - lastSilentRefreshAt < 5_000) {
+    return;
+  }
+  lastSilentRefreshAt = now;
+  void fetchSnapshot(false, true);
 }
 
 async function fetchSnapshot(forceExternalRefresh: boolean, silent = false): Promise<void> {
@@ -158,7 +168,7 @@ function renderExternalSection(snap: UsageSnapshot): string {
         const offset = c * (1 - rem / 100);
         const subParts = [
           m.windowLabel ? esc(m.windowLabel) : '',
-          m.resetText ? `Resets in ${esc(m.resetText)}` : '',
+          m.resetText ? `${esc(m.resetText)} 后重置` : '',
         ].filter(Boolean);
         return `
           <div class="quota-ring-row">
@@ -397,8 +407,8 @@ function renderSettingsDrawer(s: MonitorSettings): string {
           <select id="f-interval" name="refreshIntervalSec">
             ${[
               [30, '每 30 秒'],
-              [60, '每 1 分钟'],
-              [180, '每 3 分钟（推荐）'],
+              [60, '每 1 分钟（推荐）'],
+              [180, '每 3 分钟'],
               [300, '每 5 分钟'],
             ]
               .map(
@@ -414,11 +424,11 @@ function renderSettingsDrawer(s: MonitorSettings): string {
         </div>
         <div class="field">
           <label for="f-5h">5 小时 Token 预警线</label>
-          <input id="f-5h" name="rolling5hTokenLimit" type="number" min="10000" step="100000" value="${s.rolling5hTokenLimit}" />
+          <input id="f-5h" name="rolling5hTokenLimit" type="number" min="10000" step="1" value="${s.rolling5hTokenLimit}" />
         </div>
         <div class="field">
           <label for="f-daily">每日 Token 预警线</label>
-          <input id="f-daily" name="dailyTokenLimit" type="number" min="10000" step="500000" value="${s.dailyTokenLimit}" />
+          <input id="f-daily" name="dailyTokenLimit" type="number" min="10000" step="1" value="${s.dailyTokenLimit}" />
         </div>
       </div>
       <label class="checkbox-row">
@@ -455,6 +465,11 @@ function render(): void {
   const s = snap.settings;
   const latestConv = snap.localUsage.recentConversations[0];
 
+  const fiveHourTitle =
+    snap.localUsage.fiveHourWindowMode === 'official_cycle'
+      ? `本周期 5 小时消耗（始于 ${fmtTime(snap.localUsage.fiveHourWindowStartAt).slice(0, 5)}）`
+      : '滚动 5 小时消耗';
+
   root.innerHTML = `
     <header class="topbar">
       <div class="topbar-left">
@@ -475,7 +490,7 @@ function render(): void {
 
     <div class="grid-main">
       ${renderExternalSection(snap)}
-      ${renderUsageCard('滚动 5 小时消耗', snap.localUsage.rolling5h, s.rolling5hTokenLimit, s)}
+      ${renderUsageCard(fiveHourTitle, snap.localUsage.rolling5h, s.rolling5hTokenLimit, s)}
       ${renderUsageCard('今日累计消耗', snap.localUsage.today, s.dailyTokenLimit, s)}
 
       <div class="grid-2 span-2">
@@ -581,6 +596,16 @@ window.addEventListener('error', (ev) => {
 window.addEventListener('unhandledrejection', (ev) => {
   errorMessage = `异步异常：${ev.reason instanceof Error ? ev.reason.message : String(ev.reason)}`;
   render();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    triggerFocusRefresh();
+  }
+});
+
+window.addEventListener('focus', () => {
+  triggerFocusRefresh();
 });
 
 async function init(): Promise<void> {

@@ -6,3 +6,4 @@ dist/
 .DS_Store
 Thumbs.db
 publish-to-github.bat
+update-plugin.bat
