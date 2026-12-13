@@ -1,0 +1,23 @@
+{
+  "name": "antigravity-usage-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Antigravity 2.0 sidebar & global MCP App plugin for real-time usage and quota monitoring.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "deploy": "node scripts/build.mjs --deploy",
+    "test": "node scripts/run-tests.mjs",
+    "smoke": "node scripts/smoke-mcp.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

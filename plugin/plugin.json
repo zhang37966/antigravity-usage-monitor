@@ -1,0 +1,12 @@
+{
+  "name": "usage-monitor",
+  "displayName": "用量监控",
+  "version": "1.0.0",
+  "description": "在 Antigravity 2.0 侧边栏与全局页面实时展示 Token 消耗、上下文窗口占用、缓存命中率及可选官方配额。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开用量监控面板查看今天的 Token 消耗",
+    "分析我最近哪个对话消耗了最多 Token",
+    "查看我过去 5 小时的模型使用分布和缓存命中率"
+  ]
+}
